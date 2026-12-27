@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+logs/
+*.log
+.env
+.env.*
+!.env.example
+backups/
+secret.yaml
+values-prod.yaml

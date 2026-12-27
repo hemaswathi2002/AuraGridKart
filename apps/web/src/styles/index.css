@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply bg-surface text-navy antialiased; }
+  h1, h2, h3 { @apply tracking-tight; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-aura; }
+}
+
+@layer components {
+  .page { @apply mx-auto w-full max-w-site px-4 py-6 sm:px-6 lg:px-8; }
+  .card { @apply rounded-card border border-slate-100 bg-white shadow-soft; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn px-5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-aura text-white hover:bg-aura-dark; }
+  .btn-secondary { @apply btn border border-slate-200 bg-white text-navy hover:border-aura hover:text-aura; }
+  .btn-dark { @apply btn bg-navy text-white hover:bg-slate-800; }
+  .input { @apply min-h-[44px] w-full rounded-btn border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-aura focus:ring-2 focus:ring-aura/20; }
+  .label { @apply mb-1 block text-sm font-medium text-slate-700; }
+  .skeleton { @apply animate-pulse rounded-btn bg-slate-200/70; }
+}

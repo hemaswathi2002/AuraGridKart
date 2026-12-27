@@ -1,0 +1,12 @@
+AuraGridKart installed as {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Store: https://{{ .Values.ingress.host }}
+
+  kubectl -n {{ .Release.Namespace }} get pods,svc,ingress,pvc,cronjob
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/api-gateway
+
+The Secret "{{ .Values.existingSecret }}" and TLS secret "{{ .Values.ingress.tlsSecretName }}" must already exist.
+{{- if or (eq .Values.image.owner "OWNER") (eq .Values.image.tag "TAG") }}
+
+WARNING: image.owner / image.tag are still placeholders, so pods will not pull.
+{{- end }}

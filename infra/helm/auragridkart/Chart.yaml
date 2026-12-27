@@ -1,0 +1,6 @@
+apiVersion: v2
+name: auragridkart
+description: AuraGridKart v1 on single-node k3s
+type: application
+version: 0.1.0
+appVersion: "v1"

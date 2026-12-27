@@ -1,0 +1,15 @@
+# VPS overrides: R2 instead of MinIO, only the web container reachable, and only from
+# the host's TLS reverse proxy (see infra/nginx/auragrid.conf).
+services:
+  api-gateway:
+    ports: !reset []
+    environment:
+      # host nginx -> web nginx -> gateway
+      TRUST_PROXY: 2
+
+  web:
+    ports: !override
+      - "127.0.0.1:${PROD_WEB_PORT:-8081}:80"
+    build:
+      args:
+        VITE_API_BASE_URL: /api/v1

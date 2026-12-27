@@ -1,0 +1,3 @@
+*.bak
+values-prod.yaml
+secret.yaml

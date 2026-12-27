@@ -1,0 +1,1119 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  labels:
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-gateway
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-gateway
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: gateway
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: api-gateway
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api-gateway
+          image: auragridkart-api-gateway
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: SERVICE_PORT
+              value: '8080'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: CORS_ORIGIN
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CORS_ORIGIN
+            - name: TRUST_PROXY
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: TRUST_PROXY
+            - name: AUTH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: AUTH_URL
+            - name: USER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: USER_URL
+            - name: CATALOG_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CATALOG_URL
+            - name: CART_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CART_URL
+            - name: ORDER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: ORDER_URL
+            - name: PAYMENT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: PAYMENT_URL
+            - name: MEDIA_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: MEDIA_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: auth-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: auth-service
+          image: auragridkart-auth-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          env:
+            - name: SERVICE_PORT
+              value: '3001'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: JWT_ACCESS_EXPIRY
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: JWT_ACCESS_EXPIRY
+            - name: JWT_REFRESH_EXPIRY
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: JWT_REFRESH_EXPIRY
+            - name: SEED_ON_START
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: SEED_ON_START
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_REFRESH_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart-service
+  labels:
+    app.kubernetes.io/name: cart-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cart-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cart-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: cart-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cart-service
+          image: auragridkart-cart-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3004
+          env:
+            - name: SERVICE_PORT
+              value: '3004'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: CATALOG_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CATALOG_URL
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-service
+  labels:
+    app.kubernetes.io/name: catalog-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalog-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: catalog-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: catalog-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: catalog-service
+          image: auragridkart-catalog-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3003
+          env:
+            - name: SERVICE_PORT
+              value: '3003'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: SEED_ON_START
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: SEED_ON_START
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-service
+  labels:
+    app.kubernetes.io/name: media-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: media-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: media-service
+          image: auragridkart-media-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3007
+          env:
+            - name: SERVICE_PORT
+              value: '3007'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: S3_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: S3_ENDPOINT
+            - name: S3_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: S3_REGION
+            - name: S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: S3_BUCKET
+            - name: S3_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: S3_PUBLIC_URL
+            - name: S3_AUTO_CREATE_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: S3_AUTO_CREATE_BUCKET
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: S3_ACCESS_KEY
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: S3_SECRET_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  labels:
+    app.kubernetes.io/name: order-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: order-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: order-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: order-service
+          image: auragridkart-order-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3005
+          env:
+            - name: SERVICE_PORT
+              value: '3005'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: AUTH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: AUTH_URL
+            - name: USER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: USER_URL
+            - name: CATALOG_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CATALOG_URL
+            - name: CART_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: CART_URL
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+  labels:
+    app.kubernetes.io/name: payment-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: payment-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: payment-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: payment-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: payment-service
+          image: auragridkart-payment-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3006
+          env:
+            - name: SERVICE_PORT
+              value: '3006'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: ORDER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: ORDER_URL
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  labels:
+    app.kubernetes.io/name: user-service
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: user-service
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: user-service
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: user-service
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: user-service
+          image: auragridkart-user-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3002
+          env:
+            - name: SERVICE_PORT
+              value: '3002'
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: NODE_ENV
+            - name: AUTH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: auragridkart-config
+                  key: AUTH_URL
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: DATABASE_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auragridkart-secret
+                  key: INTERNAL_API_KEY
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 30
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/instance: auragridkart
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: auragridkart
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+      app.kubernetes.io/instance: auragridkart
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/instance: auragridkart
+        app.kubernetes.io/component: frontend
+        app.kubernetes.io/part-of: auragridkart
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: web
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+        sysctls:
+          - name: net.ipv4.ip_unprivileged_port_start
+            value: '0'
+      containers:
+        - name: web
+          image: auragridkart-web
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            failureThreshold: 20
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - '5'
+          resources:
+            limits:
+              cpu: 200m
+              memory: 64Mi
+            requests:
+              cpu: 10m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp-0
+              mountPath: /var/cache/nginx
+            - name: tmp-1
+              mountPath: /run
+      volumes:
+        - name: tmp-0
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp-1
+          emptyDir:
+            sizeLimit: 64Mi

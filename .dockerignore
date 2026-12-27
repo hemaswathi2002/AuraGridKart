@@ -1,0 +1,13 @@
+# All images build from the repository root, so this one file covers every service.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+**/logs
+**/*.log
+**/coverage
+docs
+**/secret.yaml
+**/values-prod.yaml

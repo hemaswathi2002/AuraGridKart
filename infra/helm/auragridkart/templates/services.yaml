@@ -1,0 +1,17 @@
+{{- range $name, $s := .Values.services }}
+{{- $ctx := dict "root" $ "name" $name "component" ($s.component | default $.Values.serviceDefaults.component) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "auragridkart.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "auragridkart.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: {{ $s.port }}, targetPort: http }
+{{- end }}

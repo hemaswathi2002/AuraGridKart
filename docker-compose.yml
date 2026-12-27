@@ -1,0 +1,115 @@
+# Base stack. `docker compose up` also loads docker-compose.override.yml (local: MinIO + DB port).
+# Production: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+name: auragridkart
+
+x-service: &service
+  env_file: .env
+  restart: unless-stopped
+  networks: [auragrid-net]
+  # Resource limits, for the capacity-planning lesson later:
+  # deploy:
+  #   resources:
+  #     limits: { cpus: "0.50", memory: 256M }
+
+x-healthy: &healthy
+  condition: service_healthy
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:16-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  auth-service:
+    <<: *service
+    build: { context: ., dockerfile: services/auth-service/Dockerfile }
+    environment: { SERVICE_PORT: 3001 }
+    depends_on: { postgres: *healthy }
+
+  user-service:
+    <<: *service
+    build: { context: ., dockerfile: services/user-service/Dockerfile }
+    environment: { SERVICE_PORT: 3002, AUTH_URL: http://auth-service:3001 }
+    depends_on: { postgres: *healthy, auth-service: *healthy }
+
+  catalog-service:
+    <<: *service
+    build: { context: ., dockerfile: services/catalog-service/Dockerfile }
+    environment: { SERVICE_PORT: 3003 }
+    depends_on: { postgres: *healthy }
+
+  cart-service:
+    <<: *service
+    build: { context: ., dockerfile: services/cart-service/Dockerfile }
+    environment: { SERVICE_PORT: 3004, CATALOG_URL: http://catalog-service:3003 }
+    depends_on: { postgres: *healthy, catalog-service: *healthy }
+
+  order-service:
+    <<: *service
+    build: { context: ., dockerfile: services/order-service/Dockerfile }
+    environment:
+      SERVICE_PORT: 3005
+      AUTH_URL: http://auth-service:3001
+      USER_URL: http://user-service:3002
+      CATALOG_URL: http://catalog-service:3003
+      CART_URL: http://cart-service:3004
+    depends_on:
+      { postgres: *healthy, auth-service: *healthy, user-service: *healthy, catalog-service: *healthy, cart-service: *healthy }
+
+  payment-service:
+    <<: *service
+    build: { context: ., dockerfile: services/payment-service/Dockerfile }
+    environment: { SERVICE_PORT: 3006, ORDER_URL: http://order-service:3005 }
+    depends_on: { postgres: *healthy, order-service: *healthy }
+
+  media-service:
+    <<: *service
+    build: { context: ., dockerfile: services/media-service/Dockerfile }
+    environment: { SERVICE_PORT: 3007 }
+
+  api-gateway:
+    <<: *service
+    build: { context: ., dockerfile: services/api-gateway/Dockerfile }
+    environment:
+      SERVICE_PORT: 8080
+      AUTH_URL: http://auth-service:3001
+      USER_URL: http://user-service:3002
+      CATALOG_URL: http://catalog-service:3003
+      CART_URL: http://cart-service:3004
+      ORDER_URL: http://order-service:3005
+      PAYMENT_URL: http://payment-service:3006
+      MEDIA_URL: http://media-service:3007
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      auth-service: *healthy
+      user-service: *healthy
+      catalog-service: *healthy
+      cart-service: *healthy
+      order-service: *healthy
+      payment-service: *healthy
+      media-service: *healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
+    restart: unless-stopped
+    networks: [auragrid-net]
+    ports:
+      - "${WEB_PORT:-5173}:80"
+    depends_on: { api-gateway: *healthy }
+
+networks:
+  auragrid-net:
+
+volumes:
+  postgres_data:

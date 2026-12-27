@@ -1,0 +1,82 @@
+{{- range $name, $override := .Values.services }}
+{{- $s := mergeOverwrite (deepCopy $.Values.serviceDefaults) (deepCopy $override) }}
+{{- $ctx := dict "root" $ "name" $name "component" $s.component }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "auragridkart.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $s.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      {{- include "auragridkart.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "auragridkart.labels" $ctx | nindent 8 }}
+      {{- if $s.configKeys }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $s.runAsUser }}
+        runAsGroup: {{ $s.runAsGroup | default $s.runAsUser }}
+        seccompProfile: { type: RuntimeDefault }
+        {{- if eq $name "web" }}
+        # Lets the non-root nginx user listen on port 80 without any capability.
+        sysctls:
+          - { name: net.ipv4.ip_unprivileged_port_start, value: "0" }
+        {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.registry }}/{{ $.Values.image.owner }}/auragridkart-{{ $name }}:{{ $s.tag | default $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: {{ $s.port }} }
+          {{- if $s.configKeys }}
+          env:
+            - { name: SERVICE_PORT, value: {{ $s.port | quote }} }
+            {{- range $s.configKeys }}
+            - { name: {{ . }}, valueFrom: { configMapKeyRef: { name: auragridkart-config, key: {{ . }} } } }
+            {{- end }}
+            {{- range $s.secretKeys }}
+            - { name: {{ . }}, valueFrom: { secretKeyRef: { name: {{ $.Values.existingSecret }}, key: {{ . }} } } }
+            {{- end }}
+          {{- end }}
+          {{- toYaml $s.probes | nindent 10 }}
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
+          resources:
+            {{- toYaml $s.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          {{- if $s.writableDirs }}
+          volumeMounts:
+            {{- range $i, $dir := $s.writableDirs }}
+            - { name: tmp-{{ $i }}, mountPath: {{ $dir }} }
+            {{- end }}
+          {{- end }}
+      {{- if $s.writableDirs }}
+      volumes:
+        {{- range $i, $dir := $s.writableDirs }}
+        - { name: tmp-{{ $i }}, emptyDir: { sizeLimit: 64Mi } }
+        {{- end }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,12 @@
+# Copy to values-prod.yaml (gitignored) and edit. Never put secrets here.
+image:
+  owner: OWNER
+  tag: TAG
+ingress:
+  host: auragrid.example.com
+config:
+  CORS_ORIGIN: https://auragrid.example.com
+  S3_ENDPOINT: https://R2_ACCOUNT_ID.r2.cloudflarestorage.com
+  S3_PUBLIC_URL: https://R2_PUBLIC_HOST
+  BACKUP_S3_ENDPOINT: https://R2_ACCOUNT_ID.r2.cloudflarestorage.com
+  BACKUP_S3_BUCKET: auragrid-backups

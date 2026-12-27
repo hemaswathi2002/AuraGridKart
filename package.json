@@ -1,0 +1,23 @@
+{
+  "name": "auragridkart",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @auragrid/shared && npm run build --workspaces --if-present",
+    "test": "npm run build -w @auragrid/shared && vitest run",
+    "dev:web": "npm run dev -w web",
+    "seed": "node scripts/seed/run.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check:storage": "node scripts/check-storage.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "typescript": "~5.7.3",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: auragridkart
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - configmap.yaml
+  - services.yaml
+  - postgres.yaml
+  - deployments.yaml
+  - backup-cronjob.yaml
+  - networkpolicy.yaml
+  - ingress.yaml
+# Replace OWNER (Docker Hub username) and TAG on every line below. Never use latest.
+images:
+  - { name: auragridkart-api-gateway, newName: docker.io/OWNER/auragridkart-api-gateway, newTag: TAG }
+  - { name: auragridkart-auth-service, newName: docker.io/OWNER/auragridkart-auth-service, newTag: TAG }
+  - { name: auragridkart-cart-service, newName: docker.io/OWNER/auragridkart-cart-service, newTag: TAG }
+  - { name: auragridkart-catalog-service, newName: docker.io/OWNER/auragridkart-catalog-service, newTag: TAG }
+  - { name: auragridkart-media-service, newName: docker.io/OWNER/auragridkart-media-service, newTag: TAG }
+  - { name: auragridkart-order-service, newName: docker.io/OWNER/auragridkart-order-service, newTag: TAG }
+  - { name: auragridkart-payment-service, newName: docker.io/OWNER/auragridkart-payment-service, newTag: TAG }
+  - { name: auragridkart-user-service, newName: docker.io/OWNER/auragridkart-user-service, newTag: TAG }
+  - { name: auragridkart-web, newName: docker.io/OWNER/auragridkart-web, newTag: TAG }

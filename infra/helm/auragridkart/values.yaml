@@ -1,0 +1,133 @@
+# No secrets in this file. Secrets come from an existing Kubernetes Secret (existingSecret).
+image:
+  registry: docker.io
+  owner: OWNER          # replace: your Docker Hub username
+  tag: TAG              # replace: e.g. v1. Never latest.
+  pullPolicy: IfNotPresent
+
+existingSecret: auragridkart-secret
+
+# Non-secret configuration. Changing it restarts the pods (checksum annotation).
+config:
+  NODE_ENV: production
+  CORS_ORIGIN: https://auragrid.example.com
+  TRUST_PROXY: "1"
+  SEED_ON_START: "false"
+  JWT_ACCESS_EXPIRY: 15m
+  JWT_REFRESH_EXPIRY: 7d
+  AUTH_URL: http://auth-service:3001
+  USER_URL: http://user-service:3002
+  CATALOG_URL: http://catalog-service:3003
+  CART_URL: http://cart-service:3004
+  ORDER_URL: http://order-service:3005
+  PAYMENT_URL: http://payment-service:3006
+  MEDIA_URL: http://media-service:3007
+  S3_ENDPOINT: https://R2_ACCOUNT_ID.r2.cloudflarestorage.com
+  S3_REGION: auto
+  S3_BUCKET: auragrid-shopping
+  S3_PUBLIC_URL: https://R2_PUBLIC_HOST
+  S3_AUTO_CREATE_BUCKET: "false"
+  BACKUP_S3_ENDPOINT: https://R2_ACCOUNT_ID.r2.cloudflarestorage.com
+  BACKUP_S3_BUCKET: auragrid-backups
+
+# Defaults for every Node service. A service may override any of these keys.
+serviceDefaults:
+  component: backend
+  replicas: 1
+  tag: ""               # empty = image.tag
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  probes:
+    startupProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 30 }
+    readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3 }
+    # Lenient on purpose: /health also checks PostgreSQL, and a database blip should not restart everything.
+    livenessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6 }
+  runAsUser: 100        # "app" user in the service Dockerfiles
+  runAsGroup: 101
+
+# configKeys / secretKeys: which values each service receives.
+# calls: services it connects to. db: needs PostgreSQL. internet: needs HTTPS egress.
+services:
+  web:
+    component: frontend
+    port: 80
+    runAsUser: 101      # "nginx" user in nginx:alpine-slim
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { cpu: 200m, memory: 64Mi }
+    probes:
+      startupProbe: { httpGet: { path: /, port: http }, periodSeconds: 3, failureThreshold: 20 }
+      readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10, failureThreshold: 3 }
+      livenessProbe: { httpGet: { path: /, port: http }, periodSeconds: 20, failureThreshold: 3 }
+    writableDirs: [/var/cache/nginx, /run]
+  api-gateway:
+    component: gateway
+    port: 8080
+    configKeys: [NODE_ENV, CORS_ORIGIN, TRUST_PROXY, AUTH_URL, USER_URL, CATALOG_URL, CART_URL, ORDER_URL, PAYMENT_URL, MEDIA_URL]
+    secretKeys: [JWT_ACCESS_SECRET]
+    calls: [auth-service, user-service, catalog-service, cart-service, order-service, payment-service, media-service]
+  auth-service:
+    port: 3001
+    configKeys: [NODE_ENV, JWT_ACCESS_EXPIRY, JWT_REFRESH_EXPIRY, SEED_ON_START]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, INTERNAL_API_KEY]
+    db: true
+  user-service:
+    port: 3002
+    configKeys: [NODE_ENV, AUTH_URL]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, INTERNAL_API_KEY]
+    calls: [auth-service]
+    db: true
+  catalog-service:
+    port: 3003
+    configKeys: [NODE_ENV, SEED_ON_START]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, INTERNAL_API_KEY]
+    db: true
+  cart-service:
+    port: 3004
+    configKeys: [NODE_ENV, CATALOG_URL]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, INTERNAL_API_KEY]
+    calls: [catalog-service]
+    db: true
+  order-service:
+    port: 3005
+    configKeys: [NODE_ENV, AUTH_URL, USER_URL, CATALOG_URL, CART_URL]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, INTERNAL_API_KEY]
+    calls: [auth-service, user-service, catalog-service, cart-service]
+    db: true
+  payment-service:
+    port: 3006
+    configKeys: [NODE_ENV, ORDER_URL]
+    secretKeys: [DATABASE_URL, JWT_ACCESS_SECRET, INTERNAL_API_KEY]
+    calls: [order-service]
+    db: true
+  media-service:
+    port: 3007
+    configKeys: [NODE_ENV, S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_PUBLIC_URL, S3_AUTO_CREATE_BUCKET]
+    secretKeys: [JWT_ACCESS_SECRET, S3_ACCESS_KEY, S3_SECRET_KEY]
+    internet: true
+
+ingress:
+  enabled: true
+  className: traefik
+  host: auragrid.example.com
+  tlsSecretName: auragrid-tls
+
+postgres:
+  image: postgres:16-alpine
+  storageSize: 5Gi
+  storageClassName: local-path
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+backup:
+  enabled: true
+  schedule: "30 20 * * *"    # UTC (02:00 IST)
+  uploadImage: rclone/rclone:1.71.2
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+networkPolicy:
+  enabled: true
