@@ -1,0 +1,207 @@
+name: CI/CD
+# Pull requests: test, build and scan what changed.
+# Push to main: the same, then push images and deploy.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Rebuild and redeploy every service
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A new commit cancels the older pull request run. Runs on main are never cancelled halfway.
+concurrency:
+  group: cicd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 24
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      services: ${{ steps.diff.outputs.services }}
+      chart: ${{ steps.diff.outputs.chart }}
+      e2e: ${{ steps.diff.outputs.e2e }}
+      tag: ${{ steps.base.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git merge-base "$PR_BASE" HEAD)
+          else
+            # The last commit that was fully deployed, not just the previous push.
+            # A failed deploy is therefore retried with the next commit.
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?branch=main&status=success&per_page=30" \
+              --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // ""')
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - id: diff
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          HEAD: HEAD
+          ALL: ${{ inputs.all }}
+        run: node scripts/ci/changes.mjs
+
+  service:
+    name: ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    env:
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      DIR: ${{ matrix.service == 'web' && 'apps/web' || format('services/{0}', matrix.service) }}
+      IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME || 'local' }}/auragridkart-${{ matrix.service }}:${{ needs.changes.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci
+      - run: npm run build -w @auragrid/shared
+      - run: npm run build -w ${{ matrix.service }}
+      - run: npx vitest run "$DIR/" packages/shared/ --passWithNoTests
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ env.DIR }}/Dockerfile
+          build-args: ${{ matrix.service == 'web' && 'VITE_API_BASE_URL=/api/v1' || '' }}
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+      - name: Scan image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUBLISH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push image
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ env.DIR }}/Dockerfile
+          build-args: ${{ matrix.service == 'web' && 'VITE_API_BASE_URL=/api/v1' || '' }}
+          push: true
+          provenance: true
+          sbom: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+  # The services depend on each other, so this always runs the whole stack.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - run: npm audit --omit=dev --audit-level=high
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait
+      - run: node scripts/smoke.mjs
+      - if: failure()
+        run: docker compose logs --no-color --tail=200
+
+  chart:
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: helm lint infra/helm/auragridkart
+      - run: helm template auragridkart infra/helm/auragridkart > /dev/null
+
+  deploy:
+    needs: [changes, service, e2e, chart]
+    # Skipped jobs are fine; failed or cancelled ones block the deploy.
+    if: >
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      (needs.changes.outputs.services != '[]' || needs.changes.outputs.chart == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Upgrade the release
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          SERVICES: ${{ needs.changes.outputs.services }}
+          TAG: ${{ needs.changes.outputs.tag }}
+        run: |
+          list=$(echo "$SERVICES" | jq -r 'join(" ")')
+          ssh -i ~/.ssh/deploy "$VPS_USER@$HOST" "SHA='$GITHUB_SHA' TAG='$TAG' SERVICES='$list' bash -s" <<'EOF'
+          set -euo pipefail
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          cd ~/AuraGridKart
+          git fetch origin main
+          # Never deploy a commit older than the one already on the server.
+          git merge-base --is-ancestor HEAD "$SHA" || { echo "Refusing to deploy an older commit"; exit 1; }
+          git merge --ff-only "$SHA"
+
+          chart=infra/helm/auragridkart
+          # Only changed services get the new tag. The others keep the tag they are running.
+          args=()
+          for s in $SERVICES; do args+=(--set-string "services.$s.tag=$TAG"); done
+          helm upgrade auragridkart "$chart" -n auragridkart \
+            --reset-then-reuse-values -f "$chart/values-prod.yaml" "${args[@]}" \
+            --atomic --timeout 10m
+
+          # Check through Traefik, and roll back if the store or the API does not answer.
+          host=$(kubectl -n auragridkart get ingress auragridkart -o jsonpath='{.spec.rules[0].host}')
+          ip=$(kubectl -n kube-system get svc traefik -o jsonpath='{.spec.clusterIP}')
+          for path in / /api/v1/categories; do
+            curl -fsSk -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors --max-time 15 \
+              --resolve "$host:443:$ip" "https://$host$path" || {
+                echo "Smoke check failed on $path, rolling back"
+                helm rollback auragridkart -n auragridkart --wait --timeout 5m
+                exit 1
+              }
+          done
+          kubectl -n auragridkart get deploy -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+          EOF
